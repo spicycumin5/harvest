@@ -205,11 +205,11 @@ export function Tile({
 }
 
 /** A plot's name, pinned on the path just in front of it. Drawn above all the plots. */
-export function PlotLabel({ x, y, text, selected }: { x: number; y: number; text: string; selected?: boolean }) {
+export function PlotLabel({ x, y, text, selected, scale = 1 }: { x: number; y: number; text: string; selected?: boolean; scale?: number }) {
   const [fx, fy] = P(x + 1, y + 1, 0);
   const w = text.length * 6.2 + 20;
   return (
-    <g className={`tile-label${selected ? " selected" : ""}`} transform={`translate(${fx} ${fy + 12})`} pointerEvents="none">
+    <g className={`tile-label${selected ? " selected" : ""}`} transform={`translate(${fx} ${fy + 12}) scale(${scale})`} pointerEvents="none">
       <rect x={-w / 2} y={-10} width={w} height={20} rx={10} fill="#ffffff" opacity={selected ? 1 : 0.84} />
       <text textAnchor="middle" dy={4} fontSize={11} fill="#5b4b6b">
         {text}

@@ -5,13 +5,15 @@ import type { CropType } from "../game/crops";
 import type { PlotState } from "../game/engine";
 import type { SkyState } from "../lib/sky";
 import type { ThemeId } from "../data/types";
-import { HOME, plotOrigin, rowBehind, type GridPt } from "./scene/layout";
+import { HOME, plotOrigin, pointAlong, rowBehind, WALK_SPEED, type GridPt } from "./scene/layout";
+import { ThoughtBubble } from "./ThoughtBubble";
+import { useZoom, ZoomControls } from "./useZoom";
 import { SkyLayer } from "./scene/SkyLayer";
 import { EmptyTile, PlotLabel, Tile, type TileEffect } from "./scene/Tile";
 import { HomeStone, Paths } from "./scene/parts";
 import { themeFor, type Bounds } from "./scene/themes";
 
-export { HOME, ISLAND, plotOrigin, routeTo, walkSeconds, type GridPt } from "./scene/layout";
+export { HOME, ISLAND, plotOrigin, type GridPt } from "./scene/layout";
 export type { TileEffect, EffectAction } from "./scene/Tile";
 
 export interface IslandPlot {
@@ -25,6 +27,8 @@ export interface FarmerMotion {
   pose: FarmerPose;
   /** Grid points to walk through; the last one is where the wanderer ends up. */
   path: GridPt[];
+  /** Grid units per second. */
+  speed?: number;
   /** Change to restart the walk. */
   key: number;
 }
@@ -34,6 +38,8 @@ interface IslandProps {
   theme?: ThemeId;
   plots: IslandPlot[];
   farmer?: FarmerMotion;
+  /** Shown in a bubble over the wanderer's head. */
+  thought?: string | null;
   /** A job animation playing on one plot. */
   effect?: { index: number } & TileEffect;
   showEmpty?: boolean;
@@ -43,6 +49,8 @@ interface IslandProps {
   onSelectEmpty?: (index: number) => void;
   selected?: number | null;
   className?: string;
+  /** Let people zoom (scroll, pinch, buttons) and drag around. */
+  zoomable?: boolean;
   /** Screen pixels to keep clear on each side (for overlaid UI). */
   insetTop?: number;
   insetBottom?: number;
@@ -87,8 +95,6 @@ function useSize<T extends Element>(): [RefObject<T | null>, { w: number; h: num
 /** Jobs are done facing the plot, which is always up and to the right of where the wanderer stands. */
 const WORKING = new Set<FarmerPose>(["plow", "plant", "replant", "water", "weed", "harvest"]);
 
-const WALK_SPEED = 2.6; // grid units per second, matching walkSeconds()
-
 /**
  * Moves the wanderer along its path one frame at a time, turning to face each leg
  * of the walk. A new `key` starts a new walk from the path's first point.
@@ -110,19 +116,12 @@ function useWalk(farmer: FarmerMotion | undefined) {
       refs.current.forEach((el) => el?.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`));
       setRow(rowBehind(at));
     };
-    const legs: { from: number; len: number }[] = [];
-    let total = 0;
-    for (let i = 1; i < path.length; i++) {
-      const len = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
-      legs.push({ from: total, len });
-      total += len;
-    }
     const face = (i: number) => {
       const dx = pts[i + 1][0] - pts[i][0];
       if (Math.abs(dx) > 0.5) setFacing(dx < 0 ? -1 : 1);
     };
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (total === 0 || reduce) {
+    if (path.length < 2 || reduce) {
       place(path[path.length - 1]);
       if (pts.length > 1) face(pts.length - 2);
       return;
@@ -133,17 +132,10 @@ function useWalk(farmer: FarmerMotion | undefined) {
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
-      const d = Math.min(total, ((now - start) / 1000) * WALK_SPEED);
-      while (leg < legs.length - 1 && d > legs[leg].from + legs[leg].len) {
-        leg++;
-        face(leg);
-      }
-      const { from, len } = legs[leg];
-      const t = len ? (d - from) / len : 1;
-      const a = path[leg];
-      const b = path[leg + 1];
-      place([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      if (d < total) raf = requestAnimationFrame(tick);
+      const p = pointAlong(path, (Math.max(0, now - start) / 1000) * (farmer?.speed ?? WALK_SPEED));
+      if (p.leg !== leg) face((leg = p.leg));
+      place(p.at);
+      if (!p.done) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -158,6 +150,7 @@ export function IslandScene({
   theme: themeId,
   plots,
   farmer,
+  thought,
   effect,
   showEmpty,
   showLabels,
@@ -165,6 +158,7 @@ export function IslandScene({
   onSelectEmpty,
   selected,
   className,
+  zoomable = false,
   insetTop = 0,
   insetBottom = 0,
   insetRight = 0,
@@ -174,6 +168,8 @@ export function IslandScene({
   const id = useId().replace(/:/g, "");
   const [ref, size] = useSize<SVGSVGElement>();
   const vb = fitViewBox(size.w, size.h, { top: insetTop, bottom: insetBottom, right: insetRight }, theme.bounds, theme.portraitBounds);
+  const zoom = useZoom(ref, vb, zoomable);
+  const view = zoom.view;
   const span = Math.min(380, vb.w * 0.42);
   const byIndex = new Map(plots.map((p) => [p.index, p]));
   const sceneProps = { sky, dark, span, id };
@@ -193,13 +189,16 @@ export function IslandScene({
   }
 
   // Labels shrink with the scene; hide them when they'd be too small to read.
-  const labels = showLabels && vb.s >= 0.72;
+  // Zooming in doesn't blow them up past their normal size.
+  const labelScale = Math.min(1, MAX_SCALE / (vb.s * zoom.k));
+  const labels = showLabels && vb.s * zoom.k >= 0.72;
 
-  return (
+  const scene = (
     <svg
       ref={ref}
-      viewBox={`${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`}
-      className={`island-scene theme-${theme.id} ${className ?? ""}`}
+      {...zoom.handlers}
+      viewBox={`${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}`}
+      className={`island-scene theme-${theme.id}${zoomable ? " zoomable" : ""}${zoom.k > 1 ? " zoomed" : ""} ${className ?? ""}`}
       preserveAspectRatio="xMidYMid meet"
       role="group"
       aria-label={`Your farm: ${theme.name}`}
@@ -259,7 +258,7 @@ export function IslandScene({
                 );
               })}
             </g>
-            <g ref={(el) => void (walkerRefs.current[r] = el)}>
+            <g ref={(el) => void (walkerRefs.current[r] = el)} pointerEvents="none">
               {row === r && <Wanderer pose={pose} facing={WORKING.has(pose) ? 1 : facing} />}
             </g>
           </Fragment>
@@ -271,10 +270,19 @@ export function IslandScene({
         {plots.map((p) => {
           if (!labels && selected !== p.index) return null;
           const [x, y] = plotOrigin(p.index);
-          return <PlotLabel key={p.index} x={x} y={y} text={p.name} selected={selected === p.index} />;
+          return <PlotLabel key={p.index} x={x} y={y} text={p.name} selected={selected === p.index} scale={labelScale} />;
         })}
       </g>
     </svg>
+  );
+  // the buttons zoom around the middle of the part that isn't covered by other UI
+  const anchor = { x: -insetRight / 2 / size.w, y: (insetTop - insetBottom) / 2 / size.h };
+  return (
+    <>
+      {scene}
+      {thought && <ThoughtBubble key={thought} text={thought} over={() => walkerRefs.current[0]} insetRight={insetRight} />}
+      {zoomable && <ZoomControls k={zoom.k} onZoom={(f) => zoom.by(f, anchor)} onReset={zoom.reset} style={{ bottom: insetBottom + 8, right: 16 + insetRight }} />}
+    </>
   );
 }
 

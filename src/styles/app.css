@@ -17,6 +17,27 @@ code { background: rgba(255, 255, 255, 0.7); padding: 1px 6px; border-radius: 6p
 /* ── the island scene ───────────────────────────────── */
 .island-scene { display: block; width: 100%; height: 100%; }
 
+.island-scene.zoomable { touch-action: none; user-select: none; -webkit-user-select: none; }
+.island-scene.zoomed { cursor: grab; }
+.island-scene.zoomed:active { cursor: grabbing; }
+.zoom-controls { position: absolute; z-index: 6; display: flex; flex-direction: column; gap: 6px; transition: right 0.35s var(--ease-soft); }
+.zoom-controls button {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-soft);
+  color: var(--ink);
+  cursor: pointer;
+}
+.zoom-controls button:hover:not(:disabled) { background: var(--glass-strong); }
+.zoom-controls button:disabled { opacity: 0.45; cursor: default; }
+
 .island-float { animation: float 9s ease-in-out infinite; }
 .island-float.night .island-shade { filter: brightness(0.82) saturate(0.85) hue-rotate(-6deg); }
 .cloudsea-back { animation: drift 46s ease-in-out infinite alternate; }
@@ -42,6 +63,7 @@ code { background: rgba(255, 255, 255, 0.7); padding: 1px 6px; border-radius: 6p
 
 /* the wanderer */
 .wanderer.pose-idle .wanderer-body { animation: floaty 3.4s ease-in-out infinite; }
+.wanderer.pose-rest .wanderer-body, .wanderer.pose-sleep .wanderer-body { animation: floaty 5s ease-in-out infinite; }
 .wanderer.pose-walk .wanderer-body { animation: hop 0.42s ease-in-out infinite; }
 .wanderer .cape-tail { animation: flutter 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: right bottom; }
 .wanderer.pose-walk .cape-tail { animation-duration: 0.5s; }
@@ -81,10 +103,15 @@ code { background: rgba(255, 255, 255, 0.7); padding: 1px 6px; border-radius: 6p
 .field-hud p { color: var(--ink-soft); margin: 0; letter-spacing: 0.02em; }
 .field-hud.on-dark h1 { color: #fdf6ff; }
 .field-hud.on-dark p { color: #d9d0ec; }
-.field-hud .hud-quote { max-width: 300px; font-style: italic; line-height: 1.4; text-wrap: balance; animation: quote 16s ease-in-out both; }
-.field-hud p:not([hidden]) + .hud-quote { margin-top: 14px; }
-@media (prefers-reduced-motion: reduce) { .field-hud .hud-quote { animation: none; } }
-@keyframes quote { 0%, 100% { opacity: 0; } 8%, 92% { opacity: 1; } }
+/* the farmer's thoughts; placed above their head by ThoughtBubble */
+.thought { position: absolute; z-index: 4; top: 0; left: 0; pointer-events: none; animation: thought 16s ease-in-out both; }
+.thought > * { position: absolute; background: rgba(255, 255, 255, 0.94); box-shadow: 0 6px 18px -8px rgba(75, 58, 92, 0.5); }
+.thought i { border-radius: 50%; }
+.thought i:nth-child(1) { width: 6px; height: 6px; left: 2px; top: -8px; }
+.thought i:nth-child(2) { width: 10px; height: 10px; left: 5px; top: -21px; }
+.thought p { margin: 0; width: max-content; max-width: 220px; padding: 10px 16px; border-radius: 22px; font-size: 0.92rem; line-height: 1.35; text-align: center; text-wrap: balance; color: var(--ink); }
+@keyframes thought { 0%, 100% { opacity: 0; } 5%, 95% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .thought { animation: none; } }
 .field-page { padding-top: 0; margin-top: -64px; position: relative; z-index: 2; }
 
 .today-list {

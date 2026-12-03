@@ -1,6 +1,6 @@
 import type { FarmerAction } from "../game/engine";
 
-export type FarmerPose = FarmerAction | "idle" | "walk" | "wave";
+export type FarmerPose = FarmerAction | "idle" | "walk" | "wave" | "rest" | "sleep";
 
 const CLOAK: [string, string] = ["#f2917f", "#cf6b6f"];
 const HOOD = "#b85a66";
@@ -16,6 +16,7 @@ const METAL: [string, string] = ["#cfe3e6", "#9fbcc4"];
  */
 export function Wanderer({ pose = "idle", facing = 1 }: { pose?: FarmerPose; facing?: 1 | -1 }) {
   const lean = pose === "weed" ? 20 : pose === "plant" || pose === "replant" ? 12 : pose === "plow" ? 8 : 0;
+  const sitting = pose === "rest" || pose === "sleep";
   return (
     <g className={`wanderer pose-${pose}`}>
       <ellipse cx={0} cy={0} rx={8} ry={2.8} fill="#4b3a5c" opacity={0.18} />
@@ -23,15 +24,27 @@ export function Wanderer({ pose = "idle", facing = 1 }: { pose?: FarmerPose; fac
         <g className="wanderer-body">
           <g transform={`rotate(${lean} 0 0)`} style={{ transition: "transform .4s" }}>
             {/* cloak */}
-            <polygon points="-9,0 0,0 0,-25 -4.5,-25" fill={CLOAK[0]} />
-            <polygon points="0,0 9,0 4.5,-25 0,-25" fill={CLOAK[1]} />
-            <polygon className="cape-tail" points="-9,0 -14,-2 -6,-14" fill={CLOAK[1]} opacity={0.9} />
+            {sitting ? (
+              // sat on the ground, cloak pooled around them
+              <>
+                <polygon points="-12,0 0,1.5 0,-16 -5,-16" fill={CLOAK[0]} />
+                <polygon points="0,1.5 12,0 5,-16 0,-16" fill={CLOAK[1]} />
+              </>
+            ) : (
+              <>
+                <polygon points="-9,0 0,0 0,-25 -4.5,-25" fill={CLOAK[0]} />
+                <polygon points="0,0 9,0 4.5,-25 0,-25" fill={CLOAK[1]} />
+                <polygon className="cape-tail" points="-9,0 -14,-2 -6,-14" fill={CLOAK[1]} opacity={0.9} />
+              </>
+            )}
             {/* head: no face, just light and shade */}
-            <circle cx={0} cy={-29.5} r={5.4} fill={SKIN[0]} />
-            <path d="M0 -35 A5.4 5.4 0 0 1 0 -24.1 Z" fill={SKIN[1]} />
-            {/* hood */}
-            <path d="M-6.2 -27 Q-6.8 -36.5 0 -37 Q6.8 -36.5 6.2 -27 Q4.6 -33 0 -33.4 Q-4.6 -33 -6.2 -27 Z" fill={HOOD} />
-            <polygon points="-1,-36.6 -7,-41 1.8,-36.8" fill={HOOD} />
+            <g transform={pose === "sleep" ? "translate(1 10) rotate(16 0 -25)" : sitting ? "translate(0 9)" : undefined}>
+              <circle cx={0} cy={-29.5} r={5.4} fill={SKIN[0]} />
+              <path d="M0 -35 A5.4 5.4 0 0 1 0 -24.1 Z" fill={SKIN[1]} />
+              {/* hood */}
+              <path d="M-6.2 -27 Q-6.8 -36.5 0 -37 Q6.8 -36.5 6.2 -27 Q4.6 -33 0 -33.4 Q-4.6 -33 -6.2 -27 Z" fill={HOOD} />
+              <polygon points="-1,-36.6 -7,-41 1.8,-36.8" fill={HOOD} />
+            </g>
             <Held pose={pose} />
           </g>
         </g>
@@ -131,6 +144,17 @@ function Held({ pose }: { pose: FarmerPose }) {
       );
     case "wave":
       return <Orb x={3} y={-46} r={3.2} pulse />;
+    case "rest":
+      // the light set down beside them
+      return <Orb x={16} y={-3} r={2.2} />;
+    case "sleep":
+      return (
+        <g className="rising" fill="#f4eefc">
+          <circle cx={8} cy={-30} r={1.2} />
+          <circle cx={11} cy={-35} r={1.7} />
+          <circle cx={9} cy={-41} r={2.2} />
+        </g>
+      );
     default:
       return <Orb x={8} y={-12} r={2.4} />;
   }

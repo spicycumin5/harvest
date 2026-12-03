@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
@@ -7,11 +7,12 @@ import type { Completion, Habit, ThemeId } from "../data/types";
 import { addDays, formatDay, type Day } from "../lib/dates";
 import { canRest, computePlot, isEditableDay, streaks, type PlotState, type TendAction } from "../game/engine";
 import { CROPS, STAGE_LABEL } from "../game/crops";
-import { HOME, IslandScene, routeTo, walkSeconds, type EffectAction, type FarmerMotion } from "../art/Island";
+import { IslandScene, type EffectAction } from "../art/Island";
 import { CropIcon } from "../art/Crop";
 import { Hearts, PlotScene } from "../art/Plot";
 import { useSky } from "../data/useSky";
 import type { SkyState } from "../lib/sky";
+import { useFarmer } from "./useFarmer";
 import { useQuote } from "../lib/quotes";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { ErrorNote, Loading, Modal, SidePanel, Toast } from "../components/ui";
@@ -111,11 +112,6 @@ export function Field() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [farmer, setFarmer] = useState<FarmerMotion>({ pose: "idle", path: [HOME], key: 0 });
-  const [effect, setEffect] = useState<{ index: number; action: Job; key: number } | null>(null);
-  // While the farmer walks over, the plot keeps its old look; it changes when the job is done.
-  const [frozen, setFrozen] = useState<Map<number, PlotState>>(new Map());
-  const timers = useRef<number[]>([]);
   const [dockRef, dockH] = useHeight<HTMLDivElement>(80);
 
   const panel = PANELS[location.pathname];
@@ -139,38 +135,13 @@ export function Field() {
     [habits.data, byHabit, today],
   );
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const { farmer, effect, frozen, sendFarmer } = useFarmer(plots.map((p) => p.habit.plot_index));
+
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 3600);
     return () => clearTimeout(t);
   }, [toast]);
-
-  /** Walk to the plot, do the job (with its effect on the soil), wave, and head home. */
-  const sendFarmer = useCallback((index: number, job: Job, before: PlotState) => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-    setFrozen(new Map([[index, before]]));
-    const route = routeTo(index);
-    const stand = route[route.length - 1];
-    const walkMs = walkSeconds(route) * 1000;
-    let key = Date.now();
-    const go = (m: Omit<FarmerMotion, "key">) => setFarmer({ ...m, key: ++key });
-    const later = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
-    const pose = job === "replant" ? "plow" : job;
-    go({ pose: "walk", path: route });
-    later(walkMs, () => {
-      go({ pose, path: [stand] });
-      setEffect({ index, action: job, key });
-      setFrozen(new Map());
-    });
-    later(walkMs + 2400, () => go({ pose: "wave", path: [stand] }));
-    later(walkMs + 3200, () => {
-      setEffect(null);
-      go({ pose: "walk", path: [...route].reverse() });
-    });
-    later(walkMs * 2 + 3200, () => go({ pose: "idle", path: [HOME] }));
-  }, []);
 
   if (habits.isLoading || completions.isLoading || profile.isLoading) return <Loading />;
   if (location.pathname !== "/" && !panel) return <Navigate to="/" replace />;
@@ -225,8 +196,10 @@ export function Field() {
           theme={theme}
           plots={plots.map((p) => ({ index: p.habit.plot_index, name: p.habit.name, crop: p.habit.crop_type, state: frozen.get(p.habit.plot_index) ?? p.state }))}
           farmer={farmer}
+          thought={quote}
           effect={effect ?? undefined}
           showEmpty
+          zoomable
           showLabels={!phone}
           selected={selected?.habit.plot_index ?? null}
           onSelectPlot={(i) => setSelectedId(plots.find((p) => p.habit.plot_index === i)?.habit.id ?? null)}
@@ -242,18 +215,12 @@ export function Field() {
           {greeting(hour)}
           {name ? `, ${name}` : ""}
         </h1>
-        {/* on small screens, or beside an open panel, there is no spare room, so the quote briefly takes the status's place */}
-        <p hidden={(narrow || !!panel) && !!quote}>
+        <p>
           {formatDay(today, narrow ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "long", month: "long", day: "numeric" })}
           {sun && <span className="hud-sun"> · {sun}</span>}
           <br />
           {active === 0 ? "The fields are quiet" : tended === active ? "Every plot tended today" : `${tended} of ${active} plots tended today`}
         </p>
-        {quote && (
-          <p key={quote} className="hud-quote">
-            {quote}
-          </p>
-        )}
       </div>
 
       <ErrorNote error={habits.error ?? completions.error ?? setCompletion.error ?? harvest.error ?? replant.error} />

@@ -16,10 +16,10 @@ export const QUOTES = [
 ];
 
 const FIRST_MS = 6_000;
-const SHOW_MS = 16_000; // matches the .hud-quote animation
+const SHOW_MS = 16_000; // matches the .thought animation
 const EVERY_MS = 4 * 60_000;
 
-/** The quote to show right now, or null between quotes. Cycles from a random start, so none repeats early. */
+/** The quote on the farmer's mind right now, or null between quotes. Cycles from a random start, so none repeats early. */
 export function useQuote(): string | null {
   const [quote, setQuote] = useState<string | null>(null);
   useEffect(() => {

@@ -5,7 +5,7 @@ import { currentLocation, skyAt, subscribeLocation, type SkyLocation, type SkySt
  * Dev-only: `?hour=18.5` shows the sky at that local time today, so the whole
  * daylight cycle can be checked without waiting for it.
  */
-function devNow(): Date {
+export function devNow(): Date {
   const now = new Date();
   if (!import.meta.env?.DEV || typeof window === "undefined") return now;
   const h = Number(new URLSearchParams(window.location.search).get("hour"));
