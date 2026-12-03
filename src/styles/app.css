@@ -81,6 +81,10 @@ code { background: rgba(255, 255, 255, 0.7); padding: 1px 6px; border-radius: 6p
 .field-hud p { color: var(--ink-soft); margin: 0; letter-spacing: 0.02em; }
 .field-hud.on-dark h1 { color: #fdf6ff; }
 .field-hud.on-dark p { color: #d9d0ec; }
+.field-hud .hud-quote { max-width: 300px; font-style: italic; line-height: 1.4; text-wrap: balance; animation: quote 16s ease-in-out both; }
+.field-hud p:not([hidden]) + .hud-quote { margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) { .field-hud .hud-quote { animation: none; } }
+@keyframes quote { 0%, 100% { opacity: 0; } 8%, 92% { opacity: 1; } }
 .field-page { padding-top: 0; margin-top: -64px; position: relative; z-index: 2; }
 
 .today-list {

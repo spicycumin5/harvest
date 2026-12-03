@@ -2,7 +2,7 @@ import type { FC } from "react";
 import { Box, P, Pyramid, pts, topFace, type Pt, type Shades } from "../iso";
 import { mixHex, type SkyState } from "../../lib/sky";
 import type { ThemeId } from "../../data/types";
-import { ISLAND as S } from "./layout";
+import { ISLAND as S, lane } from "./layout";
 import { PASTEL_BED, type BedStyle } from "./Tile";
 import { CloudSea, Fence, Glow, Islet, Lantern, LanternLight, Motes, PineTree, RoundTree, dusk } from "./parts";
 
@@ -83,7 +83,7 @@ function FloatingGround() {
       <polygon points={topFace(0, 0, 0, S, S)} fill={GRASS.top} />
       {/* stairs descending into the clouds */}
       {Array.from({ length: 6 }, (_, i) => (
-        <Box key={i} x={S + i * 0.3} y={2.25} z={-(i + 1) * 0.24} w={0.3} d={0.62} h={0.24} c={{ top: "#fbeee6", left: "#f1d6cd", right: "#ddb5b2" }} />
+        <Box key={i} x={S + i * 0.3} y={lane(2) - 0.31} z={-(i + 1) * 0.24} w={0.3} d={0.62} h={0.24} c={{ top: "#fbeee6", left: "#f1d6cd", right: "#ddb5b2" }} />
       ))}
     </g>
   );
@@ -103,7 +103,7 @@ function FloatingBack() {
       <polygon points={pts(P(x + 0.46, y + 0.18, 1.6), P(x + 0.46, y + 0.28, 1.6), P(x + 0.46, y + 0.28, 1.95), P(x + 0.46, y + 0.18, 1.95))} fill="#fff3c4" className="window-glow" />
       <Box x={x - 0.04} y={y - 0.04} z={2.4} w={0.54} d={0.54} h={0.1} c={{ top: "#fff6f2", left: "#f1d8dd", right: "#dcb2c2" }} />
       <Pyramid x={x - 0.04} y={y - 0.04} z={2.5} w={0.54} d={0.54} h={0.75} c={{ left: "#b9a0dc", right: "#9a81c4" }} />
-      <PineTree x={0.32} y={2.5} />
+      <PineTree x={0.3} y={2.5} s={0.9} />
       <PineTree x={2.45} y={0.28} s={0.75} />
       <Lantern x={0.3} y={S - 0.3} />
       <Lantern x={S - 0.3} y={0.3} />
@@ -215,15 +215,34 @@ const FARM = { x0: -2.5, y0: -1.3, x1: S + 1.1, y1: S + 1.0 };
 
 /** A field of crop rows on the land around the farm. */
 function FieldPatch({ x, y, w, d, base, row, along }: { x: number; y: number; w: number; d: number; base: string; row: string; along: "x" | "y" }) {
-  const rows = Math.floor((along === "x" ? d : w) / 0.28);
+  const across = along === "x" ? d : w;
+  const rows = Math.floor(across / 0.28);
   return (
     <g>
       <polygon points={topFace(x, y, 0, w, d)} fill={base} />
       {Array.from({ length: rows }, (_, i) => {
-        const t = 0.14 + i * 0.28;
+        const t = ((i + 0.5) * across) / rows;
         const [a, b] = along === "x" ? [P(x + 0.1, y + t), P(x + w - 0.1, y + t)] : [P(x + t, y + 0.1), P(x + t, y + d - 0.1)];
         return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={row} strokeWidth={4} strokeLinecap="round" />;
       })}
+    </g>
+  );
+}
+
+/** A gable roof over a w×d building with walls of height h. The ridge runs along y. */
+function GableRoof({ x, y, w, d, h, rh, c }: { x: number; y: number; w: number; d: number; h: number; rh: number; c: { left: string; right: string; edge: string } }) {
+  const o = 0.08; // overhang
+  const t = 0.06; // thickness
+  const [xl, xm, xr] = [x - o, x + w / 2, x + w + o];
+  const [ya, yb] = [y - o, y + d + o];
+  const top = h + rh;
+  const eave = h - (o * rh) / (w / 2);
+  return (
+    <g>
+      <polygon points={pts(P(xl, ya, eave), P(xl, yb, eave), P(xm, yb, top), P(xm, ya, top))} fill={c.left} />
+      <polygon points={pts(P(xr, ya, eave), P(xr, yb, eave), P(xm, yb, top), P(xm, ya, top))} fill={c.right} />
+      <polygon points={pts(P(xr, ya, eave), P(xr, yb, eave), P(xr, yb, eave - t), P(xr, ya, eave - t))} fill={c.edge} />
+      <polygon points={pts(P(xl, yb, eave), P(xm, yb, top), P(xr, yb, eave), P(xr, yb, eave - t), P(xm, yb, top - t), P(xl, yb, eave - t))} fill={c.left} />
     </g>
   );
 }
@@ -237,8 +256,7 @@ function Barn({ x, y, w, d, h, rh }: { x: number; y: number; w: number; d: numbe
     <g>
       <polygon points={pts(P(x, y1, 0), P(x1, y1, 0), P(x1, y1, h), P(xm, y1, h + rh), P(x, y1, h))} fill="#f2b8ad" />
       <polygon points={pts(P(x1, y, 0), P(x1, y1, 0), P(x1, y1, h), P(x1, y, h))} fill="#dc958c" />
-      <polygon points={pts(P(x1, y, h), P(x1, y1, h), P(xm, y1, h + rh), P(xm, y, h + rh))} fill="#b8a1d4" />
-      <polygon points={pts(P(x1 + 0.06, y - 0.06, h - 0.04), P(x1 + 0.06, y1 + 0.06, h - 0.04), P(x1, y1 + 0.06, h), P(x1, y - 0.06, h))} fill="#9d86bf" />
+      <GableRoof x={x} y={y} w={w} d={d} h={h} rh={rh} c={{ left: "#cbb8e2", right: "#b8a1d4", edge: "#9d86bf" }} />
       {(() => {
         const a = P(x1, y + d * 0.3, 0);
         const b = P(x1, y + d * 0.7, 0);
@@ -292,7 +310,7 @@ const farm: ThemeDef = {
         ]}
       />
       <FieldPatch x={-2.3} y={1.2} w={1.95} d={S - 0.4} base={dusk("#ecdfa4", dark, 0.3)} row={dusk("#dcc57a", dark, 0.3)} along="y" />
-      <FieldPatch x={0.25} y={-1.15} w={S - 0.5} d={0.85} base={dusk("#d6cfe9", dark, 0.3)} row={dusk("#b9a6dc", dark, 0.3)} along="x" />
+      <FieldPatch x={0.25} y={-1.15} w={S - 1.05} d={0.85} base={dusk("#d6cfe9", dark, 0.3)} row={dusk("#b9a6dc", dark, 0.3)} along="x" />
       {/* the vegetable patch itself */}
       <polygon points={topFace(-0.08, -0.08, 0, S + 0.16, S + 0.16)} fill="#e6d1b2" />
       <polygon points={topFace(0, 0, 0, S, S)} fill="#d3eab9" />
@@ -301,25 +319,26 @@ const farm: ThemeDef = {
   Back: () => (
     <g>
       <Barn x={-2.25} y={-1.1} w={1.5} d={1.7} h={1.15} rh={0.7} />
-      <HayBale x={-0.65} y={0.75} />
+      <HayBale x={-1.75} y={0.75} />
       <Fence from={[0, 0]} to={[S, 0]} c={FENCE} />
       <Fence from={[0, 0]} to={[0, S]} c={FENCE} />
-      <RoundTree x={S + 0.6} y={0.5} c={["#b4d9a8", "#8cbf83"]} />
-      <RoundTree x={S + 0.65} y={2.2} s={0.8} c={["#c0e0b0", "#93c48a"]} />
+      {/* in the far corner, so their crowns stay clear of the fence and the plots */}
+      <RoundTree x={S + 0.6} y={-0.85} c={["#b4d9a8", "#8cbf83"]} />
+      <RoundTree x={S + 0.7} y={0.1} s={0.8} c={["#c0e0b0", "#93c48a"]} />
     </g>
   ),
   Front: ({ dark }) => (
     <g>
       <Fence from={[0, S]} to={[S - 0.75, S]} c={FENCE} />
       <Fence from={[S, 0]} to={[S, S - 0.75]} c={FENCE} />
-      <HayBale x={S + 0.3} y={S - 0.5} />
+      <HayBale x={S + 0.45} y={S - 1.3} />
       <Motes dark={dark} />
     </g>
   ),
   Lights: ({ dark }) => (
     <g>
-      <Glow at={P(S - 0.75, S, 0.5)} dark={dark} r={2.6} />
-      <Glow at={P(S, S - 0.75, 0.5)} dark={dark} r={2.6} />
+      <Glow at={P(S - 0.75, S, 0.45)} dark={dark} r={2.6} />
+      <Glow at={P(S, S - 0.75, 0.45)} dark={dark} r={2.6} />
     </g>
   ),
 };
@@ -337,6 +356,8 @@ function House({ dark }: { dark: number }) {
   const h = 1.9;
   const rh = 0.85;
   const xm = (x0 + x1) / 2;
+  const roofZ = (x: number) => h + rh - ((x - xm) * rh) / (x1 - xm);
+  const [cx0, cx1, cy0, cy1, ctop] = [xm + 0.1, xm + 0.4, 0.2, 0.5, h + rh + 0.3];
   const win = dark > 0.4 ? "#ffe9a8" : "#d6ecef";
   const window = (yc: number, z0: number, w = 0.42, hh = 0.5) => (
     <polygon
@@ -350,21 +371,23 @@ function House({ dark }: { dark: number }) {
     <g>
       <polygon points={pts(P(x0, y1, 0), P(x1, y1, 0), P(x1, y1, h), P(xm, y1, h + rh), P(x0, y1, h))} fill="#f8ecdc" />
       <polygon points={pts(P(x1, y0, 0), P(x1, y1, 0), P(x1, y1, h), P(x1, y0, h))} fill="#ead6c1" />
-      <polygon points={pts(P(x1, y0, h), P(x1, y1, h), P(xm, y1, h + rh), P(xm, y0, h + rh))} fill="#b3a3c8" />
-      <polygon points={pts(P(x1 + 0.08, y0 - 0.08, h - 0.05), P(x1 + 0.08, y1 + 0.08, h - 0.05), P(x1, y1 + 0.08, h), P(x1, y0 - 0.08, h))} fill="#9b8bb3" />
+      <GableRoof x={x0} y={y0} w={x1 - x0} d={y1 - y0} h={h} rh={rh} c={{ left: "#c8bbd9", right: "#b3a3c8", edge: "#9b8bb3" }} />
       {window(0.3, 0.75)}
       {window(1.3, 0.75)}
       {window(3.0, 0.75)}
       <polygon points={pts(P(x1, 2.0, 0), P(x1, 2.45, 0), P(x1, 2.45, 1.0), P(x1, 2.0, 1.0))} fill="#c8a7c4" />
       <circle cx={P(x1, 2.38, 0.5)[0]} cy={P(x1, 2.38, 0.5)[1]} r={1.3} fill="#fff3c4" />
       <Box x={x1} y={1.9} w={0.3} d={0.65} h={0.08} c={{ top: "#f1ebe4", left: "#ddd3c9", right: "#cbbfb4" }} />
-      <Box x={xm - 0.15} y={0.2} z={h + 0.3} w={0.3} d={0.3} h={0.7} c={{ top: "#e8c3b4", left: "#dba997", right: "#c59584" }} />
+      {/* chimney, its base cut to the slope of the roof */}
+      <polygon points={pts(P(cx0, cy1, ctop), P(cx1, cy1, ctop), P(cx1, cy1, roofZ(cx1)), P(cx0, cy1, roofZ(cx0)))} fill="#dba997" />
+      <polygon points={pts(P(cx1, cy0, ctop), P(cx1, cy1, ctop), P(cx1, cy1, roofZ(cx1)), P(cx1, cy0, roofZ(cx1)))} fill="#c59584" />
+      <polygon points={topFace(cx0, cy0, ctop, cx1 - cx0, cy1 - cy0)} fill="#e8c3b4" />
     </g>
   );
 }
 
 function Pot({ x, y, c = ["#a8dcbf", "#74b39a"] }: { x: number; y: number; c?: [string, string] }) {
-  const [tx, ty] = P(x + 0.12, y + 0.12, 0.42);
+  const [tx, ty] = P(x + 0.12, y + 0.12, 0.26);
   return (
     <g>
       <Box x={x} y={y} w={0.24} d={0.24} h={0.22} c={{ top: "#c99a7c", left: "#e8a894", right: "#d08f7d" }} />
@@ -385,18 +408,18 @@ function Birdbath({ x, y }: { x: number; y: number }) {
 
 /** Café lights strung across the yard. */
 function StringLights({ dark }: { dark: number }) {
-  const a = P(-0.45, 0.0, 1.85);
-  const b = P(S + 0.6, 0.55, 2.1);
+  const a = P(-0.37, 0.0, 1.8); // under the eaves
+  const b = P(S + 0.7, 0.35, 1.6); // in the crown of the tree
   const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 34];
   const bulbs = Array.from({ length: 11 }, (_, i) => {
     const t = (i + 0.5) / 11;
     const x = (1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * mid[0] + t * t * b[0];
     const y = (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * mid[1] + t * t * b[1];
-    return [x, y + 3] as Pt;
+    return [x, y + 1.5] as Pt;
   });
   return (
     <g>
-      <path d={`M${a[0]} ${a[1]} Q${mid[0]} ${mid[1] + 34} ${b[0]} ${b[1]}`} fill="none" stroke="#8d7f99" strokeWidth={0.9} opacity={0.7} />
+      <path d={`M${a[0]} ${a[1]} Q${mid[0]} ${mid[1]} ${b[0]} ${b[1]}`} fill="none" stroke="#8d7f99" strokeWidth={0.9} opacity={0.7} />
       {bulbs.map(([x, y], i) => (
         <g key={i}>
           {dark > 0.2 && <circle cx={x} cy={y} r={4 + dark * 4} fill="#ffe9a8" opacity={0.25 + dark * 0.35} filter="url(#glow)" />}
@@ -456,13 +479,13 @@ const backyard: ThemeDef = {
       <House dark={dark} />
       <Fence from={[-0.45, -0.7]} to={[S + 1.15, -0.7]} h={0.75} c={["#f3e4d4", "#dbc4b0"]} />
       <RoundTree x={S + 0.7} y={0.35} s={1.1} c={["#b9dcb0", "#8dc18d"]} />
-      <Pot x={-0.38} y={1.55} />
-      <Pot x={-0.38} y={2.6} c={["#f6a3b8", "#de7d98"]} />
+      <Pot x={-0.4} y={1.45} />
+      <Pot x={-0.4} y={2.8} c={["#f6a3b8", "#de7d98"]} />
     </g>
   ),
   Front: ({ dark }) => (
     <g>
-      <Birdbath x={S + 0.55} y={S - 1.3} />
+      <Birdbath x={S + 0.75} y={S - 1.3} />
       <Motes dark={dark} />
     </g>
   ),
@@ -525,11 +548,11 @@ function Lighthouse() {
 const LAMP = P(-0.14, -0.14, 4 * 0.62 + 0.22);
 
 function Pier() {
-  const [bx, by] = P(S + 1.6, 3.95, WATER_Z);
+  const [bx, by] = P(S + 1.5, 4.7, WATER_Z);
   return (
     <g>
-      {[0, 0.5, 1.0, 1.5].map((dx) => (
-        <Box key={dx} x={S + 0.55 + dx} y={3.02} z={WATER_Z - 0.05} w={0.07} d={0.07} h={0.3} c={{ top: "#c9a28f", left: "#b98f7d", right: "#a17868" }} />
+      {[0.2, 0.8, 1.4].map((dx) => (
+        <Box key={dx} x={S + 0.7 + dx} y={3.37} z={WATER_Z - 0.05} w={0.07} d={0.07} h={0.3} c={{ top: "#c9a28f", left: "#b98f7d", right: "#a17868" }} />
       ))}
       <Box x={S + 0.4} y={2.95} z={-0.08} w={1.85} d={0.5} h={0.06} c={{ top: "#e8cfb4", left: "#d6b796", right: "#c19f7f" }} />
       <g className="bob">
@@ -594,8 +617,8 @@ const ocean: ThemeDef = {
       />
       <Box x={0} y={0} z={-0.06} w={S} d={S} h={0.06} c={{ top: GRASS.top, left: GRASS.left, right: GRASS.right }} />
       {/* rocks in the shallows */}
-      <Box x={-1.0} y={S - 0.4} z={WATER_Z - 0.06} w={0.3} d={0.25} h={0.18} c={{ top: "#e2dbe6", left: "#cfc5d6", right: "#b8adc2" }} />
-      <Box x={-0.85} y={S - 0.05} z={WATER_Z - 0.06} w={0.18} d={0.16} h={0.1} c={{ top: "#e2dbe6", left: "#cfc5d6", right: "#b8adc2" }} />
+      <Box x={-0.15} y={S + 0.68} z={WATER_Z} w={0.3} d={0.25} h={0.18} c={{ top: "#e2dbe6", left: "#cfc5d6", right: "#b8adc2" }} />
+      <Box x={0.22} y={S + 0.8} z={WATER_Z} w={0.18} d={0.16} h={0.1} c={{ top: "#e2dbe6", left: "#cfc5d6", right: "#b8adc2" }} />
       {/* glints and waves on the surface */}
       <g className="waves" stroke="#ffffff" strokeWidth={1.6} fill="none" strokeLinecap="round" opacity={0.7}>
         {WAVES.map(([gx, gy], i) => {

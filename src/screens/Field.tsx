@@ -12,6 +12,7 @@ import { CropIcon } from "../art/Crop";
 import { Hearts, PlotScene } from "../art/Plot";
 import { useSky } from "../data/useSky";
 import type { SkyState } from "../lib/sky";
+import { useQuote } from "../lib/quotes";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { ErrorNote, Loading, Modal, SidePanel, Toast } from "../components/ui";
 import { HabitsPanel } from "./Habits";
@@ -105,6 +106,8 @@ export function Field() {
   const sky = useSky();
   const phone = useMediaQuery("(max-width: 640px)");
   const narrow = useMediaQuery("(max-width: 900px)");
+
+  const quote = useQuote();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -239,12 +242,18 @@ export function Field() {
           {greeting(hour)}
           {name ? `, ${name}` : ""}
         </h1>
-        <p>
+        {/* on small screens, or beside an open panel, there is no spare room, so the quote briefly takes the status's place */}
+        <p hidden={(narrow || !!panel) && !!quote}>
           {formatDay(today, narrow ? { weekday: "short", month: "short", day: "numeric" } : { weekday: "long", month: "long", day: "numeric" })}
           {sun && <span className="hud-sun"> · {sun}</span>}
           <br />
           {active === 0 ? "The fields are quiet" : tended === active ? "Every plot tended today" : `${tended} of ${active} plots tended today`}
         </p>
+        {quote && (
+          <p key={quote} className="hud-quote">
+            {quote}
+          </p>
+        )}
       </div>
 
       <ErrorNote error={habits.error ?? completions.error ?? setCompletion.error ?? harvest.error ?? replant.error} />

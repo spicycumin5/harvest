@@ -26,6 +26,15 @@ export function routeTo(index: number): GridPt[] {
   return [HOME, [lane(3), HOME[1]], [lane(3), frontLane], stand];
 }
 
+/**
+ * Which row of plots (0..2) the wanderer stands in front of. Rows after it are nearer
+ * the camera, so they're drawn over the wanderer.
+ */
+export function rowBehind([x, y]: GridPt): number {
+  if (x >= M + 2 * STEP + 1) return 2; // on the outer path, beside every plot
+  return Math.min(2, Math.max(0, Math.ceil((y - M) / STEP) - 1));
+}
+
 const SPEED = 2.6; // grid units per second
 
 export function walkSeconds(path: GridPt[]): number {

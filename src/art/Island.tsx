@@ -1,11 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { P } from "./iso";
 import { Wanderer, type FarmerPose } from "./Farmer";
 import type { CropType } from "../game/crops";
 import type { PlotState } from "../game/engine";
 import type { SkyState } from "../lib/sky";
 import type { ThemeId } from "../data/types";
-import { HOME, plotOrigin, type GridPt } from "./scene/layout";
+import { HOME, plotOrigin, rowBehind, type GridPt } from "./scene/layout";
 import { SkyLayer } from "./scene/SkyLayer";
 import { EmptyTile, PlotLabel, Tile, type TileEffect } from "./scene/Tile";
 import { HomeStone, Paths } from "./scene/parts";
@@ -84,23 +84,32 @@ function useSize<T extends Element>(): [RefObject<T | null>, { w: number; h: num
   return [ref, size];
 }
 
+/** Jobs are done facing the plot, which is always up and to the right of where the wanderer stands. */
+const WORKING = new Set<FarmerPose>(["plow", "plant", "replant", "water", "weed", "harvest"]);
+
 const WALK_SPEED = 2.6; // grid units per second, matching walkSeconds()
 
 /**
  * Moves the wanderer along its path one frame at a time, turning to face each leg
  * of the walk. A new `key` starts a new walk from the path's first point.
+ *
+ * There's one slot for the wanderer in front of each row of plots. All of them follow the
+ * walk and `row` says which one is occupied, so plots never have to be reordered.
  */
 function useWalk(farmer: FarmerMotion | undefined) {
-  const ref = useRef<SVGGElement>(null);
+  const refs = useRef<(SVGGElement | null)[]>([]);
   const [facing, setFacing] = useState<1 | -1>(1);
   const path = farmer?.path.length ? farmer.path : [HOME];
+  const [row, setRow] = useState(() => rowBehind(path[path.length - 1]));
   const key = farmer?.key ?? 0;
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
     const pts = path.map(([gx, gy]) => P(gx, gy, 0));
-    const place = ([x, y]: [number, number]) => el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    const place = (at: GridPt) => {
+      const [x, y] = P(at[0], at[1], 0);
+      refs.current.forEach((el) => el?.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`));
+      setRow(rowBehind(at));
+    };
     const legs: { from: number; len: number }[] = [];
     let total = 0;
     for (let i = 1; i < path.length; i++) {
@@ -114,11 +123,11 @@ function useWalk(farmer: FarmerMotion | undefined) {
     };
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (total === 0 || reduce) {
-      place(pts[pts.length - 1]);
+      place(path[path.length - 1]);
       if (pts.length > 1) face(pts.length - 2);
       return;
     }
-    place(pts[0]);
+    place(path[0]);
     face(0);
     let leg = 0;
     let raf = 0;
@@ -131,8 +140,8 @@ function useWalk(farmer: FarmerMotion | undefined) {
       }
       const { from, len } = legs[leg];
       const t = len ? (d - from) / len : 1;
-      const a = pts[leg];
-      const b = pts[leg + 1];
+      const a = path[leg];
+      const b = path[leg + 1];
       place([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
       if (d < total) raf = requestAnimationFrame(tick);
     };
@@ -141,7 +150,7 @@ function useWalk(farmer: FarmerMotion | undefined) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return { ref, facing };
+  return { refs, facing, row };
 }
 
 export function IslandScene({
@@ -171,7 +180,8 @@ export function IslandScene({
   const { Distant, Ground, Back, Front, Lights } = theme;
   const shade = dark > 0 ? { filter: `brightness(${1 - dark * 0.18}) saturate(${1 - dark * 0.15}) hue-rotate(${-dark * 6}deg)` } : undefined;
 
-  const { ref: walkerRef, facing } = useWalk(farmer);
+  const { refs: walkerRefs, facing, row } = useWalk(farmer);
+  const pose = farmer?.pose ?? "idle";
 
   function keyHandler(fn?: () => void) {
     return (e: KeyboardEvent) => {
@@ -202,51 +212,59 @@ export function IslandScene({
           <Paths color={theme.pathColor} />
           <Back {...sceneProps} />
           <HomeStone />
-          {Array.from({ length: 9 }, (_, i) => {
-            const [x, y] = plotOrigin(i);
-            const p = byIndex.get(i);
-            if (!p) {
-              if (!showEmpty) return null;
-              return (
-                <g
-                  key={i}
-                  className="tile tile-empty"
-                  role="button"
-                  tabIndex={onSelectEmpty ? 0 : -1}
-                  aria-label="Empty plot, plant a new habit"
-                  onClick={() => onSelectEmpty?.(i)}
-                  onKeyDown={keyHandler(() => onSelectEmpty?.(i))}
-                >
-                  <EmptyTile x={x} y={y} />
-                </g>
-              );
-            }
-            return (
-              <g
-                key={i}
-                className={`tile${selected === i ? " selected" : ""}${onSelectPlot ? " interactive" : ""}`}
-                role={onSelectPlot ? "button" : undefined}
-                tabIndex={onSelectPlot ? 0 : undefined}
-                aria-label={onSelectPlot ? `${p.name}: ${describePlot(p.state)}` : undefined}
-                onClick={() => onSelectPlot?.(i)}
-                onKeyDown={keyHandler(() => onSelectPlot?.(i))}
-              >
-                <Tile
-                  x={x}
-                  y={y}
-                  crop={p.crop}
-                  state={p.state}
-                  bed={theme.bed}
-                  effect={effect?.index === i ? effect : undefined}
-                />
-              </g>
-            );
-          })}
         </g>
+        {/* row by row, back to front, with the wanderer between the rows */}
+        {[0, 1, 2].map((r) => (
+          <Fragment key={r}>
+            <g className="island-shade" style={shade}>
+              {[0, 1, 2].map((col) => {
+                const i = r * 3 + col;
+                const [x, y] = plotOrigin(i);
+                const p = byIndex.get(i);
+                if (!p) {
+                  if (!showEmpty) return null;
+                  return (
+                    <g
+                      key={i}
+                      className="tile tile-empty"
+                      role="button"
+                      tabIndex={onSelectEmpty ? 0 : -1}
+                      aria-label="Empty plot, plant a new habit"
+                      onClick={() => onSelectEmpty?.(i)}
+                      onKeyDown={keyHandler(() => onSelectEmpty?.(i))}
+                    >
+                      <EmptyTile x={x} y={y} />
+                    </g>
+                  );
+                }
+                return (
+                  <g
+                    key={i}
+                    className={`tile${selected === i ? " selected" : ""}${onSelectPlot ? " interactive" : ""}`}
+                    role={onSelectPlot ? "button" : undefined}
+                    tabIndex={onSelectPlot ? 0 : undefined}
+                    aria-label={onSelectPlot ? `${p.name}: ${describePlot(p.state)}` : undefined}
+                    onClick={() => onSelectPlot?.(i)}
+                    onKeyDown={keyHandler(() => onSelectPlot?.(i))}
+                  >
+                    <Tile
+                      x={x}
+                      y={y}
+                      crop={p.crop}
+                      state={p.state}
+                      bed={theme.bed}
+                      effect={effect?.index === i ? effect : undefined}
+                    />
+                  </g>
+                );
+              })}
+            </g>
+            <g ref={(el) => void (walkerRefs.current[r] = el)}>
+              {row === r && <Wanderer pose={pose} facing={WORKING.has(pose) ? 1 : facing} />}
+            </g>
+          </Fragment>
+        ))}
         <Lights {...sceneProps} />
-        <g ref={walkerRef}>
-          <Wanderer pose={farmer?.pose ?? "idle"} facing={facing} />
-        </g>
         <g className="island-shade" style={shade}>
           <Front {...sceneProps} />
         </g>

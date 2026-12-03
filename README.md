@@ -13,6 +13,7 @@ and you bring in a harvest.
 - You start with carrots, sunflowers and wheat. More crops (strawberry, lavender, tomato, pumpkin, rose, cherry tree) unlock as your total tended days grow.
 - Choose your land in Settings: Floating Isle, Countryside Farm, Backyard or Ocean Island.
 - The sky follows the real sun where you are. By default it's estimated from your time zone; you can opt in to device location in Settings.
+- Every few minutes a short line of encouragement appears by the greeting. Edit the list in `src/lib/quotes.ts`.
 - All of this is calculated from your check-in history in `src/game/`. There are no cron jobs.
 
 ## Setup
