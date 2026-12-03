@@ -18,8 +18,10 @@ code { background: rgba(255, 255, 255, 0.7); padding: 1px 6px; border-radius: 6p
 .island-scene { display: block; width: 100%; height: 100%; }
 
 .island-scene.zoomable { touch-action: none; user-select: none; -webkit-user-select: none; }
-.island-scene.zoomed { cursor: grab; }
-.island-scene.zoomed:active { cursor: grabbing; }
+.island-scene[data-zoomed] { cursor: grab; }
+.island-scene[data-zoomed]:active { cursor: grabbing; }
+.island-scene[data-moving] { will-change: transform; overflow: visible; } /* so there's more to see while dragging */
+.island-scene[data-moving] * { animation-play-state: paused !important; }
 .zoom-controls { position: absolute; z-index: 6; display: flex; flex-direction: column; gap: 6px; transition: right 0.35s var(--ease-soft); }
 .zoom-controls button {
   width: 40px;
@@ -106,10 +108,12 @@ code { background: rgba(255, 255, 255, 0.7); padding: 1px 6px; border-radius: 6p
 /* the farmer's thoughts; placed above their head by ThoughtBubble */
 .thought { position: absolute; z-index: 4; top: 0; left: 0; pointer-events: none; animation: thought 16s ease-in-out both; }
 .thought > * { position: absolute; background: rgba(255, 255, 255, 0.94); box-shadow: 0 6px 18px -8px rgba(75, 58, 92, 0.5); }
-.thought i { border-radius: 50%; }
-.thought i:nth-child(1) { width: 6px; height: 6px; left: 2px; top: -8px; }
-.thought i:nth-child(2) { width: 10px; height: 10px; left: 5px; top: -21px; }
+.thought i { border-radius: 50%; translate: -50% -50%; }
+.thought i:nth-child(1) { width: 6px; height: 6px; }
+.thought i:nth-child(2) { width: 9px; height: 9px; }
+.thought i:nth-child(3) { width: 12px; height: 12px; }
 .thought p { margin: 0; width: max-content; max-width: 220px; padding: 10px 16px; border-radius: 22px; font-size: 0.92rem; line-height: 1.35; text-align: center; text-wrap: balance; color: var(--ink); }
+.thought.placed > * { transition: transform 0.6s var(--ease-soft); }
 @keyframes thought { 0%, 100% { opacity: 0; } 5%, 95% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .thought { animation: none; } }
 .field-page { padding-top: 0; margin-top: -64px; position: relative; z-index: 2; }
@@ -609,4 +613,5 @@ code { background: rgba(255, 255, 255, 0.7); padding: 1px 6px; border-radius: 6p
   .side-panel-body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .side-panel .crop-picker { grid-template-columns: repeat(3, 1fr); }
   .theme-preview { height: 88px; }
+  .thought p { max-width: 150px; padding: 9px 12px; font-size: 0.85rem; }
 }

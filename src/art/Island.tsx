@@ -7,7 +7,7 @@ import type { SkyState } from "../lib/sky";
 import type { ThemeId } from "../data/types";
 import { HOME, plotOrigin, pointAlong, rowBehind, WALK_SPEED, type GridPt } from "./scene/layout";
 import { ThoughtBubble } from "./ThoughtBubble";
-import { useZoom, ZoomControls } from "./useZoom";
+import { useZoom, useZoomLevel, ZoomControls, type ZoomLevel } from "./useZoom";
 import { SkyLayer } from "./scene/SkyLayer";
 import { EmptyTile, PlotLabel, Tile, type TileEffect } from "./scene/Tile";
 import { HomeStone, Paths } from "./scene/parts";
@@ -169,7 +169,6 @@ export function IslandScene({
   const [ref, size] = useSize<SVGSVGElement>();
   const vb = fitViewBox(size.w, size.h, { top: insetTop, bottom: insetBottom, right: insetRight }, theme.bounds, theme.portraitBounds);
   const zoom = useZoom(ref, vb, zoomable);
-  const view = zoom.view;
   const span = Math.min(380, vb.w * 0.42);
   const byIndex = new Map(plots.map((p) => [p.index, p]));
   const sceneProps = { sky, dark, span, id };
@@ -188,17 +187,11 @@ export function IslandScene({
     };
   }
 
-  // Labels shrink with the scene; hide them when they'd be too small to read.
-  // Zooming in doesn't blow them up past their normal size.
-  const labelScale = Math.min(1, MAX_SCALE / (vb.s * zoom.k));
-  const labels = showLabels && vb.s * zoom.k >= 0.72;
-
   const scene = (
     <svg
       ref={ref}
       {...zoom.handlers}
-      viewBox={`${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}`}
-      className={`island-scene theme-${theme.id}${zoomable ? " zoomable" : ""}${zoom.k > 1 ? " zoomed" : ""} ${className ?? ""}`}
+      className={`island-scene theme-${theme.id}${zoomable ? " zoomable" : ""} ${className ?? ""}`}
       preserveAspectRatio="xMidYMid meet"
       role="group"
       aria-label={`Your farm: ${theme.name}`}
@@ -267,11 +260,7 @@ export function IslandScene({
         <g className="island-shade" style={shade}>
           <Front {...sceneProps} />
         </g>
-        {plots.map((p) => {
-          if (!labels && selected !== p.index) return null;
-          const [x, y] = plotOrigin(p.index);
-          return <PlotLabel key={p.index} x={x} y={y} text={p.name} selected={selected === p.index} scale={labelScale} />;
-        })}
+        <PlotLabels plots={plots} selected={selected} show={showLabels} scale={vb.s} level={zoom.level} />
       </g>
     </svg>
   );
@@ -280,10 +269,22 @@ export function IslandScene({
   return (
     <>
       {scene}
-      {thought && <ThoughtBubble key={thought} text={thought} over={() => walkerRefs.current[0]} insetRight={insetRight} />}
-      {zoomable && <ZoomControls k={zoom.k} onZoom={(f) => zoom.by(f, anchor)} onReset={zoom.reset} style={{ bottom: insetBottom + 8, right: 16 + insetRight }} />}
+      {thought && <ThoughtBubble key={thought} text={thought} over={() => walkerRefs.current[0]} insetTop={insetTop} insetRight={insetRight} insetBottom={insetBottom} />}
+      {zoomable && <ZoomControls level={zoom.level} onZoom={(f) => zoom.step(f, anchor)} onReset={zoom.reset} style={{ bottom: insetBottom + 8, right: 16 + insetRight }} />}
     </>
   );
+}
+
+function PlotLabels({ plots, selected, show, scale, level }: { plots: IslandPlot[]; selected?: number | null; show?: boolean; scale: number; level: ZoomLevel }) {
+  const s = scale * useZoomLevel(level);
+  // Labels shrink with the scene; hide them when they'd be too small to read.
+  const readable = show && s >= 0.72;
+  return plots.map((p) => {
+    if (!readable && selected !== p.index) return null;
+    const [x, y] = plotOrigin(p.index);
+    // zooming in doesn't blow them up past their normal size
+    return <PlotLabel key={p.index} x={x} y={y} text={p.name} selected={selected === p.index} scale={Math.min(1, MAX_SCALE / s)} />;
+  });
 }
 
 export function describePlot(s: PlotState): string {

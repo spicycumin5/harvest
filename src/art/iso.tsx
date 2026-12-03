@@ -13,6 +13,13 @@ export function P(gx: number, gy: number, gz = 0): Pt {
   return [(gx - gy) * U * COS30, (gx + gy) * U * 0.5 - gz * U];
 }
 
+/** The ground point under a spot in the scene: the inverse of P at height 0. */
+export function gridAt(x: number, y: number): Pt {
+  const diff = x / (U * COS30);
+  const sum = y / (U * 0.5);
+  return [(sum + diff) / 2, (sum - diff) / 2];
+}
+
 export function pts(...ps: Pt[]): string {
   return ps.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 }
